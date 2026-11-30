@@ -1,0 +1,1592 @@
+﻿6 
+ 
+
+EXPERIMENT – 1 
+
+AIM: 
+
+To implement the PageRank algorithm in Python and use it to rank the pages of a small web 
+graph. 
+
+THEORY: 
+
+• PageRank, proposed by Brin and Page, measures the importance of a web page from 
+the link structure of the web: a page is important if other important pages link to it. The 
+rank of a page p is PR(p) = (1 - d)/N + d * sum( PR(q)/L(q) ) over all pages q that link 
+to p, where N is the number of pages, L(q) is the number of out-links of q and d is the 
+damping factor (usually 0.85). 
+
+• The model is a random surfer who follows a link with probability d and jumps to a 
+random page with probability 1 - d. The ranks are the stationary distribution of this 
+Markov chain and are computed by power iteration on a column-stochastic transition 
+matrix until the change between two  iterations  falls  below  a  tolerance.  The  result  
+is  verified  against  the NetworkX implementation. 
+
+PROCEDURE: 
+
+1.  Represent the web graph as a dictionary of out-links. 
+
+2.  Build the column-stochastic transition matrix M, where M[j, i] = 1/outdegree(i) if page 
+I links to page j. 
+
+3.  Initialise every page with rank 1/N. 
+
+4.  Repeat rank = (1 - d)/N + d * M * rank until the L1 change is below 1e-8. 
+
+5.  Print the final ranks and compare them with networkx.pagerank. 
+ 
+
+CODE: 
+# exp1.py - PageRank algorithm implemented from scratch (power iteration) 
+import numpy as np 
+import networkx as nx 
+ 
+pages = ["A", "B", "C", "D", "E", "F"] 
+links = {"A": ["B", "C"], "B": ["C", "D"], "C": ["A"], 
+         "D": ["C", "E"], "E": ["F", "A"], "F": ["A", "D"]} 
+ 
+idx = {p: i for i, p in enumerate(pages)} 
+n = len(pages) 
+d = 0.85          # damping factor 
+tol = 1e-8 
+ 
+# Column-stochastic transition matrix M: M[j, i] = 1/outdeg(i) if i -> j 
+M = np.zeros((n, n)) 
+for src, outs in links.items(): 
+    for dst in outs: 
+        M[idx[dst], idx[src]] = 1.0 / len(outs) 
+ 
+rank = np.ones(n) / n 
+for it in range(1, 101): 
+    new_rank = (1 - d) / n + d * M @ rank 
+
+Aayush Kumar  60715003124 
+
+
+
+7 
+ 
+
+    diff = np.abs(new_rank - rank).sum() 
+    rank = new_rank 
+    if it <= 3: 
+        print(f"Iteration {it}: {np.round(rank, 4)}") 
+    if diff < tol: 
+        print(f"Converged after {it} iterations (L1 change = {diff:.2e})") 
+        break 
+ 
+print("\nPageRank scores (own implementation):") 
+for p, r in sorted(zip(pages, rank), key=lambda x: -x[1]): 
+    print(f"  Page {p}: {r:.4f}") 
+print("Sum of ranks :", round(rank.sum(), 4)) 
+# Verification against NetworkX 
+G = nx.DiGraph([(s, t) for s, outs in links.items() for t in outs]) 
+nx_rank = nx.pagerank(G, alpha=d, tol=1e-10) 
+print("\nNetworkX PageRank (for verification):") 
+for p in sorted(nx_rank, key=nx_rank.get, reverse=True): 
+    print(f"  Page {p}: {nx_rank[p]:.4f}") 
+print("Max difference:", f"{max(abs(nx_rank[p] - rank[idx[p]]) for p in 
+pages):.2e}") 
+
+OUTPUT: 
+Iteration 1: [0.3083 0.0958 0.2375 0.1667 0.0958 0.0958] 
+Iteration 2: [0.3083 0.156  0.2676 0.1065 0.0958 0.0657] 
+Iteration 3: [0.3211 0.156  0.2676 0.1193 0.0702 0.0657] 
+Converged after 27 iterations (L1 change = 6.23e-09) 
+ 
+PageRank scores (own implementation): 
+  Page A: 0.3159 
+  Page C: 0.2766 
+  Page B: 0.1593 
+  Page D: 0.1168 
+  Page E: 0.0746 
+  Page F: 0.0567 
+Sum of ranks : 1.0 
+ 
+NetworkX PageRank (for verification): 
+  Page A: 0.3159 
+  Page C: 0.2766 
+  Page B: 0.1593 
+  Page D: 0.1168 
+  Page E: 0.0746 
+  Page F: 0.0567 
+Max difference: 5.71e-10 
+
+RESULT: 
+
+PageRank was implemented from scratch and converged in 27 iterations. Page A obtained the 
+highest rank (0.3159) followed by page C (0.2766), and the scores matched the NetworkX 
+values to within 6e-10. 
+
+ 
+
+Aayush Kumar  60715003124 
+
+
+
+8 
+ 
+
+EXPERIMENT – 2 
+
+AIM: 
+
+To analyse the link structure of a web site using degree measures, PageRank and the HITS 
+algorithm. 
+
+THEORY: 
+
+• Link analysis studies the hyperlink graph of a site. The in-degree of a page shows how 
+many pages point to it, the out-degree shows how many pages it points to, and pages 
+with no in links are orphans. Strongly connected components show the part of the site 
+in which every page can reach every other page. 
+
+• PageRank gives a global importance score, and the damping factor controls how 
+strongly the scores depend on the links rather than on random jumps. HITS (Hyperlink-
+Induced Topic Search) assigns every page two scores: an authority score (pages pointed 
+to by good hubs) and a hub score (pages that point to good authorities). They are 
+computed iteratively as a(p) = sum of h(q) for q -> p and h(p) = sum of a(q) for p -> q. 
+
+PROCEDURE: 
+
+1.  Create a directed graph of a 10-page web site using NetworkX. 
+
+2.  Compute the in-degree, out-degree and density of the graph. 
+
+3.  Compute PageRank for damping factors 0.5, 0.85 and 0.95 and compare the top pages. 
+
+4.  Compute hub and authority scores with HITS. 
+
+5.  Find the strongly connected components, orphan pages and the average shortest path of 
+the main component. 
+
+CODE: 
+# exp2.py - Analysing the link structure of a web graph using PageRank and HITS 
+import networkx as nx 
+ 
+edges = [("Home", "About"), ("Home", "Products"), ("Home", "Blog"), 
+         ("About", "Home"), ("About", "Contact"), 
+         ("Products", "P1"), ("Products", "P2"), ("Products", "Home"), 
+         ("P1", "Products"), ("P1", "Contact"), 
+         ("P2", "Products"), ("P2", "Contact"), 
+         ("Blog", "Post1"), ("Blog", "Post2"), ("Blog", "Home"), 
+         ("Post1", "Products"), ("Post2", "Products"), 
+         ("Contact", "Home"), ("Ext", "Home"), ("Ext", "Products")] 
+G = nx.DiGraph(edges) 
+ 
+print("Pages :", G.number_of_nodes(), " Links :", G.number_of_edges()) 
+print("Density:", round(nx.density(G), 3)) 
+print("\nPage       InDeg OutDeg") 
+for p in sorted(G.nodes, key=lambda x: -G.in_degree(x)): 
+    print(f"{p:<10} {G.in_degree(p):>5} {G.out_degree(p):>6}") 
+ 
+# PageRank with different damping factors 
+print("\nPageRank for different damping factors (top 5):") 
+for d in (0.5, 0.85, 0.95): 
+    pr = nx.pagerank(G, alpha=d) 
+    top = sorted(pr.items(), key=lambda x: -x[1])[:5] 
+    print(f" d={d}:", ", ".join(f"{p}={v:.3f}" for p, v in top)) 
+ 
+# HITS: hubs and authorities 
+
+Aayush Kumar  60715003124 
+
+
+
+9 
+ 
+
+hubs, auth = nx.hits(G, max_iter=500, tol=1e-10) 
+print("\nTop authorities:", [(p, round(v, 3)) for p, v in sorted(auth.items(), key=lambda 
+x: -x[1]) 
+[:3]]) 
+print("Top hubs       :", [(p, round(v, 3)) for p, v in sorted(hubs.items(), key=lambda 
+x: -x[1]) 
+[:3]]) 
+ 
+# Structural observations 
+print("\nStrongly connected components:", [sorted(c) for c in 
+nx.strongly_connected_components(G) if 
+len(c) > 1]) 
+print("Pages with no in-links (orphans):", [p for p in G if G.in_degree(p) == 0]) 
+print("Average shortest path inside main SCC:", 
+      
+round(nx.average_shortest_path_length(G.subgraph(max(nx.strongly_connected_components(G), 
+key=len))), 3)) 
+
+OUTPUT: 
+Pages : 10  Links : 20 
+Density: 0.222 
+ 
+Page       InDeg OutDeg 
+Products       6      3 
+Home           5      3 
+Contact        3      1 
+About          1      2 
+Blog           1      3 
+P1             1      2 
+P2             1      2 
+Post1          1      1 
+Post2          1      1 
+Ext            0      2 
+ 
+PageRank for different damping factors (top 5): 
+ d=0.5: Products=0.198, Home=0.185, Contact=0.112, P1=0.083, P2=0.083 
+ d=0.85: Home=0.243, Products=0.223, Contact=0.117, About=0.084, Blog=0.084 
+ d=0.95: Home=0.260, Products=0.224, Contact=0.119, About=0.087, Blog=0.087 
+ 
+Top authorities: [('Products', 0.341), ('Home', 0.22), ('Contact', 0.179)] 
+Top hubs       : [('Ext', 0.142), ('P1', 0.132), ('P2', 0.132)] 
+ 
+Strongly connected components: [['About', 'Blog', 'Contact', 'Home', 'P1', 'P2', 'Post1', 'Post2', 
+'Products']] 
+Pages with no in-links (orphans): ['Ext'] 
+Average shortest path inside main SCC: 2.236 
+
+RESULT: 
+
+Products and Home were the most important pages by in-degree and PageRank, Products had 
+the highest authority score (0.341) and the external page Ext was the best hub (0.142). Ext 
+was the only orphan page and the other nine pages formed one strongly connected component 
+with an average path length of 2.236. 
+
+ 
+
+Aayush Kumar  60715003124 
+
+
+
+10 
+ 
+
+EXPERIMENT – 3 
+
+AIM: 
+
+To pre-process text and web page content: HTML cleaning, tokenisation, stop-word removal, 
+stemming and TF-IDF representation. 
+
+THEORY: 
+
+• Web pages contain tags, scripts, style sheets and noisy text that must be removed before 
+mining. Pre-processing converts the raw page into a clean list of terms: tags are 
+stripped, text is converted to lower case, digits and punctuation are removed, the text is 
+split into tokens, stop words (very common words such as 'the' and 'is') are dropped and 
+the remaining words are reduced to their root form by stemming. 
+
+• The cleaned documents are then represented as vectors. In TF-IDF the weight of a term 
+t in a document d is tf(t, d) * idf(t), where tf is how often the term occurs in the document 
+and idf = log(N / df) lowers the weight of terms that occur in many documents. 
+
+PROCEDURE: 
+
+1.  Parse a sample HTML page with BeautifulSoup and remove the script and style 
+elements. 
+
+2.  Extract the visible text, convert it to lower case and remove digits and punctuation. 
+
+3.  Tokenise the text and remove the stop words. 
+
+4.  Apply a rule-based stemmer to the remaining tokens. 
+
+5.  Build the TF-IDF matrix of three small documents with TfidfVectorizer and list the top 
+terms of each. 
+
+CODE: 
+# exp3.py - Text and web page pre-processing 
+import re 
+from bs4 import BeautifulSoup 
+from sklearn.feature_extraction.text import TfidfVectorizer 
+ 
+html = """ 
+<html><head><title>Web Mining Intro</title> 
+<style>body {color:red;}</style> 
+<script>alert('hello');</script></head> 
+<body> 
+<h1>Introduction to Web Mining</h1> 
+<p>Web mining is the application of <b>data mining</b> techniques to discover 
+patterns from the World Wide Web. Mining web pages, links and usage logs!</p> 
+<a href="http://example.com/usage">Usage mining</a> 
+<p>Visit us at 2024 &amp; learn how crawlers are collecting pages.</p> 
+</body></html> 
+""" 
+ 
+stop_words = set("a an the is are of to from in on and at us how how this that with 
+for".split()) 
+ 
+def stem(w): 
+    # a light rule-based stemmer (plural / suffix stripping) 
+    if w.endswith("ies") and len(w) > 4: 
+        return w[:-3] + "y" 
+    if w.endswith(("sses", "xes", "ches", "shes")): 
+        return w[:-2] 
+
+Aayush Kumar  60715003124 
+
+
+
+11 
+ 
+
+    if w.endswith("s") and not w.endswith("ss") and len(w) > 3: 
+        w = w[:-1] 
+    for suf in ("ing", "ed", "ly"): 
+        if w.endswith(suf) and len(w) - len(suf) >= 4: 
+            return w[:-len(suf)] 
+    return w 
+ 
+# Step 1: remove HTML tags, scripts and styles 
+soup = BeautifulSoup(html, "html.parser") 
+for tag in soup(["script", "style"]): 
+tag.decompose() 
+text = soup.get_text(separator=" ") 
+print("1. Extracted text:\n  ", " ".join(text.split())) 
+ 
+# Step 2: lower-case, remove digits and punctuation 
+clean = re.sub(r"[^a-z\s]", " ", text.lower()) 
+print("\n2. Cleaned text:\n  ", " ".join(clean.split())) 
+ 
+# Step 3: tokenisation 
+tokens = clean.split() 
+print("\n3. Tokens:", len(tokens)) 
+ 
+# Step 4: stop-word removal 
+filtered = [t for t in tokens if t not in stop_words] 
+print("4. After stop-word removal:", len(filtered), "tokens") 
+ 
+# Step 5: stemming 
+stemmed = [stem(t) for t in filtered] 
+print("5. After stemming:\n  ", stemmed) 
+ 
+# Step 6: TF-IDF representation of three small documents 
+docs = ["web mining discovers patterns from web data", 
+        "usage mining analyses web logs", 
+        "content mining extracts text from web pages"] 
+vec = TfidfVectorizer() 
+X = vec.fit_transform(docs) 
+print("\n6. TF-IDF matrix shape:", X.shape) 
+print("   Vocabulary:", list(vec.get_feature_names_out())) 
+for i, row in enumerate(X.toarray()): 
+    top = sorted(zip(vec.get_feature_names_out(), row), key=lambda x: -x[1])[:3] 
+    print(f"   Doc {i+1} top terms:", [(w, round(float(s), 3)) for w, s in top]) 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Aayush Kumar  60715003124 
+
+
+
+12 
+ 
+
+OUTPUT: 
+1. Extracted text: 
+   Web Mining Intro Introduction to Web Mining Web mining is the application of data mining 
+techniques to discover patterns from the World Wide Web. Mining web pages, links and usage logs! 
+Usage mining Visit us at 2024 & learn how crawlers are collecting pages. 
+ 
+2. Cleaned text: 
+   web mining intro introduction to web mining web mining is the application of data mining 
+techniques to discover patterns from the world wide web mining web pages links and usage logs usage 
+mining visit us at learn how crawlers are collecting pages 
+ 
+3. Tokens: 42 
+4. After stop-word removal: 30 tokens 
+5. After stemming: 
+   ['web', 'mining', 'intro', 'introduction', 'web', 'mining', 'web', 'mining', 'application', 
+'data', 'mining', 'technique', 'discover', 'pattern', 'world', 'wide', 'web', 'mining', 'web', 
+'page', 'link', 'usage', 'log', 'usage', 'mining', 'visit', 'learn', 'crawler', 'collect', 'page'] 
+ 
+6. TF-IDF matrix shape: (3, 13) 
+   Vocabulary: ['analyses', 'content', 'data', 'discovers', 'extracts', 'from', 'logs', 'mining', 
+'pages', 'patterns', 'text', 'usage', 'web'] 
+   Doc 1 top terms: [('web', 0.512), ('data', 0.433), ('discovers', 0.433)] 
+   Doc 2 top terms: [('analyses', 0.52), ('logs', 0.52), ('usage', 0.52)] 
+   Doc 3 top terms: [('content', 0.435), ('extracts', 0.435), ('pages', 0.435)] 
+
+ 
+
+RESULT: 
+
+The raw HTML page was reduced to 42 tokens, then to 30 tokens after stop-word removal, 
+and the stemmer mapped words such as pages, techniques and crawlers to their base forms. A 
+TF- IDF matrix of size 3 x 13 was built for the sample documents. 
+
+ 
+
+Aayush Kumar  60715003124 
+
+
+
+13 
+ 
+
+EXPERIMENT – 4 
+
+AIM: 
+
+To analyse a social network using centrality measures, clustering and community detection. 
+
+THEORY: 
+
+• A social network is a graph in which people are nodes and relationships are edges. 
+Important structural measures are density, the clustering coefficient (how strongly the 
+neighbours of a node are connected to each other), the diameter and the average shortest 
+path length. 
+
+• Centrality measures identify influential nodes: degree centrality counts the connections 
+of a node, betweenness centrality counts how often a node lies on shortest paths 
+between others, closeness centrality measures how near a node is to all others and 
+eigenvector centrality gives more weight to connections with important nodes. 
+Community detection by greedy modularity maximisation groups nodes so that edges 
+inside a group are denser than expected by chance. Zachary's Karate Club, a real 
+network of 34 club members, is used. 
+
+PROCEDURE: 
+
+1.  Load Zachary's Karate Club graph from NetworkX. 
+
+2.  Compute the number of nodes and edges, density, average clustering coefficient, 
+diameter and average path length. 
+
+3.  Compute degree, betweenness, closeness and eigenvector centrality and list the top 
+three nodes of each. 
+
+4.  Detect communities with greedy modularity maximisation and compute the 
+modularity. 
+
+5.  Compare the result with the actual split of the club into two factions. 
+
+CODE: 
+# exp4.py - Social network analysis on Zachary's Karate Club network 
+import networkx as nx 
+from networkx.algorithms import community 
+ 
+G = nx.karate_club_graph() 
+ 
+print("Nodes :", G.number_of_nodes()) 
+print("Edges :", G.number_of_edges()) 
+print("Density :", round(nx.density(G), 3)) 
+print("Average clustering coefficient:", round(nx.average_clustering(G), 3)) 
+print("Diameter :", nx.diameter(G)) 
+print("Average shortest path length :", round(nx.average_shortest_path_length(G), 3)) 
+ 
+def top(metric, name, k=3): 
+    best = sorted(metric.items(), key=lambda x: -x[1])[:k] 
+    print(f"Top {k} by {name}:", [(n, round(v, 3)) for n, v in best]) 
+ 
+print() 
+top(nx.degree_centrality(G), "degree centrality") 
+top(nx.betweenness_centrality(G), "betweenness centrality") 
+top(nx.closeness_centrality(G), "closeness centrality") 
+top(nx.eigenvector_centrality(G), "eigenvector centrality") 
+ 
+
+Aayush Kumar  60715003124 
+
+
+
+14 
+ 
+
+# Community detection (greedy modularity maximisation) 
+comms = community.greedy_modularity_communities(G) 
+print("\nCommunities found:", len(comms)) 
+for i, c in enumerate(comms, 1): 
+    print(f"  Community {i} ({len(c)} members): {sorted(c)}") 
+print("Modularity:", round(community.modularity(G, comms), 3)) 
+ 
+# Compare with the real split of the club 
+real = {0: set(), 1: set()} 
+for n, d in G.nodes(data=True): 
+    real[0 if d["club"] == "Mr. Hi" else 1].add(n) 
+print("\nActual factions: Mr. Hi =", len(real[0]), ", Officer =", len(real[1])) 
+print("Largest-hub members: Node 0 (Mr. Hi) degree =", G.degree(0), ", Node 33 (Officer) 
+degree =", 
+G.degree(33)) 
+
+OUTPUT: 
+Nodes : 34 
+Edges : 78 
+Density : 0.139 
+Average clustering coefficient: 0.571 
+Diameter : 5 
+Average shortest path length : 2.408 
+ 
+Top 3 by degree centrality: [(33, 0.515), (0, 0.485), (32, 0.364)] 
+Top 3 by betweenness centrality: [(0, 0.438), (33, 0.304), (32, 0.145)] 
+Top 3 by closeness centrality: [(0, 0.569), (2, 0.559), (33, 0.55)] 
+Top 3 by eigenvector centrality: [(33, 0.373), (0, 0.355), (2, 0.317)] 
+ 
+Communities found: 3 
+  Community 1 (17 members): [8, 14, 15, 18, 20, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33] 
+  Community 2 (9 members): [1, 2, 3, 7, 9, 12, 13, 17, 21] 
+  Community 3 (8 members): [0, 4, 5, 6, 10, 11, 16, 19] 
+Modularity: 0.411 
+ 
+Actual factions: Mr. Hi = 17 , Officer = 17 
+Largest-hub members: Node 0 (Mr. Hi) degree = 16 , Node 33 (Officer) degree = 17 
+
+RESULT: 
+
+The network has 34 nodes and 78 edges. Nodes 0 and 33 (the instructor and the 
+administrator) were the most central members by every measure, and greedy modularity 
+maximisation found three communities with a modularity of 0.411. 
+
+ 
+
+Aayush Kumar  60715003124 
+
+
+
+15 
+ 
+
+EXPERIMENT – 5 
+
+AIM: 
+
+To perform aspect-based opinion mining on product reviews and summarise the opinion 
+about each product feature. 
+
+THEORY: 
+
+• Opinion mining (opinion extraction) finds what people think about an entity and its 
+features. In aspect-based  opinion  mining  each  review  is  split  into  clauses,  the  
+aspect  (feature)  being discussed, such as battery or screen, is identified from a list of 
+aspect terms, and the opinion words that describe it are matched against a polarity 
+lexicon of positive and negative words. 
+
+• Negation words such as 'not' reverse the polarity of the opinion word that follows them 
+('not bad' is positive). The opinions are then aggregated per aspect to produce a feature-
+level summary. 
+
+PROCEDURE: 
+
+1.  Create a set of mobile phone reviews, an aspect dictionary and positive, negative and 
+negation word lists. 
+
+2.  Split each review into clauses at commas and at conjunctions such as 'but' and 'and'. 
+
+3.  For every clause find the aspects mentioned and the opinion words near them, flipping 
+the polarity when a negation word precedes the opinion word. 
+
+4.  Count positive and negative opinions for each aspect and print the aspect-level 
+summary. 
+
+CODE: 
+# exp5.py - Opinion mining: aspect-based opinion extraction from product reviews 
+import re 
+from collections import defaultdict 
+ 
+reviews = [ 
+    "The battery life is excellent but the screen is too dim.", 
+    "Great camera and amazing display, totally worth the price.", 
+    "The battery is terrible and the phone is not fast.", 
+    "Poor camera quality, however the price is good.", 
+    "I love the display. The battery is not bad either.", 
+    "Awful screen, slow performance and bad battery.", 
+    "The performance is fast and smooth, camera is good.", 
+    "Not a good price, the phone is expensive and the battery is weak.", 
+] 
+ 
+aspects = {"battery": ["battery"], "screen": ["screen", "display"], 
+           "camera": ["camera"], "price": ["price", "expensive"], 
+           "performance": ["performance", "fast", "slow"]} 
+positive = {"excellent", "great", "amazing", "good", "love", "worth", "fast", 
+            "smooth", "bright"} 
+negative = {"terrible", "poor", "awful", "bad", "slow", "weak", "dim", 
+            "expensive"} 
+negations = {"not", "no", "never"} 
+ 
+def polarity(clause): 
+    words = re.findall(r"[a-z]+", clause.lower()) 
+    score, found = 0, [] 
+
+Aayush Kumar  60715003124 
+
+
+
+16 
+ 
+
+    for i, w in enumerate(words): 
+        s = 1 if w in positive else -1 if w in negative else 0 
+        if s: 
+            if i > 0 and words[i - 1] in negations or (i > 1 and words[i - 2] in 
+negations): 
+                s = -s                      # negation flips the polarity 
+            score += s 
+            found.append(w) 
+    return score, found 
+ 
+summary = defaultdict(lambda: [0, 0]) 
+for k, rev in enumerate(reviews, 1): 
+    print(f"Review {k}: {rev}") 
+    for clause in re.split(r",|\bbut\b|\bhowever\b|\band\b|\.", rev): 
+for asp, keys in aspects.items(): 
+            if any(re.search(rf"\b{key}\b", clause.lower()) for key in keys): 
+                sc, ops = polarity(clause) 
+                if sc != 0: 
+                    label = "positive" if sc > 0 else "negative" 
+                    summary[asp][0 if sc > 0 else 1] += 1 
+                    print(f"    aspect={asp:<12} opinion={ops} -> {label}") 
+ 
+print("\nAspect-level opinion summary") 
+print(f"{'Aspect':<13}{'Positive':>9}{'Negative':>9}   Verdict") 
+for asp, (p, n) in summary.items(): 
+    print(f"{asp:<13}{p:>9}{n:>9}   {'Positive' if p > n else 'Negative' if n > p else 
+'Mixed'}") 
+
+OUTPUT: 
+Review 1: The battery life is excellent but the screen is too dim. 
+    aspect=battery      opinion=['excellent'] -> positive 
+    aspect=screen       opinion=['dim'] -> negative 
+Review 2: Great camera and amazing display, totally worth the price. 
+    aspect=camera       opinion=['great'] -> positive 
+    aspect=screen       opinion=['amazing'] -> positive 
+    aspect=price        opinion=['worth'] -> positive 
+Review 3: The battery is terrible and the phone is not fast. 
+    aspect=battery      opinion=['terrible'] -> negative 
+    aspect=performance  opinion=['fast'] -> negative 
+Review 4: Poor camera quality, however the price is good. 
+    aspect=camera       opinion=['poor'] -> negative 
+    aspect=price        opinion=['good'] -> positive 
+Review 5: I love the display. The battery is not bad either. 
+    aspect=screen       opinion=['love'] -> positive 
+    aspect=battery      opinion=['bad'] -> positive 
+Review 6: Awful screen, slow performance and bad battery. 
+    aspect=screen       opinion=['awful'] -> negative 
+    aspect=performance  opinion=['slow'] -> negative 
+    aspect=battery      opinion=['bad'] -> negative 
+Review 7: The performance is fast and smooth, camera is good. 
+    aspect=performance  opinion=['fast'] -> positive 
+    aspect=camera       opinion=['good'] -> positive 
+Review 8: Not a good price, the phone is expensive and the battery is weak. 
+    aspect=price        opinion=['good'] -> negative 
+    aspect=price        opinion=['expensive'] -> negative 
+    aspect=battery      opinion=['weak'] -> negative 
+ 
+Aspect-level opinion summary 
+Aspect        Positive Negative   Verdict 
+battery              2        3   Negative 
+screen               2        2   Mixed 
+camera               2        1   Positive 
+price                2        2   Mixed 
+performance          1        2   Negative 
+
+RESULT: 
+
+Opinions were extracted from eight reviews. The camera was judged positive, the battery and 
+the performance were judged negative, while the screen and the price received mixed 
+opinions. 
+
+Aayush Kumar  60715003124 
+
+
+
+17 
+ 
+
+EXPERIMENT – 6 
+
+AIM: 
+
+To classify the sentiment of movie reviews as positive or negative using TF-IDF features with 
+Naive Bayes and Logistic Regression. 
+
+THEORY: 
+
+• Sentiment analysis classifies a piece of text as expressing a positive or a negative 
+opinion. In the machine-learning approach the reviews are converted into TF-IDF 
+vectors of words and word pairs (bigrams) and a classifier is trained on labelled 
+examples. 
+
+• Multinomial  Naive  Bayes  applies  Bayes'  theorem  with  the  assumption  that  words  
+are independent given the class, and Logistic Regression models the probability of the 
+positive class with a sigmoid of a weighted sum of the features. Performance is 
+measured with accuracy, precision, recall, F1-score and the confusion matrix. 
+
+PROCEDURE: 
+
+1.  Create a labelled dataset of 300 movie reviews (150 positive and 150 negative) from 
+sentence templates, with a little label noise. 
+
+2.  Split the data into 75% training and 25% test sets. 
+
+3.  Convert the text to TF-IDF vectors using unigrams and bigrams. 
+
+4.  Train the Multinomial Naive Bayes and Logistic Regression classifiers. 
+
+5.  Evaluate both on the test set and predict the sentiment of new sentences. 
+
+CODE: 
+# exp6.py - Sentiment analysis of movie reviews with TF-IDF + Naive Bayes / Logistic 
+Regression 
+import random 
+from sklearn.feature_extraction.text import TfidfVectorizer 
+from sklearn.model_selection import train_test_split 
+from sklearn.naive_bayes import MultinomialNB 
+from sklearn.linear_model import LogisticRegression 
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix 
+ 
+random.seed(42) 
+ 
+# ---- build a labelled review dataset from sentence templates ---- 
+subjects = ["the movie", "the story", "the acting", "the direction", "the music", 
+            "the screenplay", "the cast", "the ending", "the plot", "the film"] 
+pos_words = ["wonderful", "brilliant", "excellent", "amazing", "enjoyable", "superb", 
+             "touching", "fantastic", "great", "charming", "impressive", "delightful"] 
+neg_words = ["boring", "terrible", "awful", "disappointing", "dull", "weak", 
+             "predictable", "poor", "annoying", "messy", "forgettable", "painful"] 
+openers = ["", "honestly ", "overall ", "i felt ", "in my opinion "] 
+closers = ["", " and i would say so again", " from start to finish", " in every way", " 
+this time"] 
+ 
+def make_review(label): 
+    main, other = (pos_words, neg_words) if label else (neg_words, pos_words) 
+    parts = [f"{random.choice(subjects)} was {random.choice(main)}"] 
+    parts.append(f"{random.choice(subjects)} was {random.choice(main if random.random() > 
+0.2 else 
+other)}") 
+
+Aayush Kumar  60715003124 
+
+
+
+18 
+ 
+
+    return random.choice(openers) + " and ".join(parts) + random.choice(closers) 
+ 
+texts, labels = [], [] 
+for _ in range(150): 
+    texts.append(make_review(1)); labels.append(1) 
+    texts.append(make_review(0)); labels.append(0) 
+print("Sample positive:", next(t for t, l in zip(texts, labels) if l == 1)) 
+print("Sample negative:", next(t for t, l in zip(texts, labels) if l == 0)) 
+ 
+X_tr, X_te, y_tr, y_te = train_test_split(texts, labels, test_size=0.25, 
+                                          random_state=42, stratify=labels) 
+vec = TfidfVectorizer(ngram_range=(1, 2)) 
+Xtr, Xte = vec.fit_transform(X_tr), vec.transform(X_te) 
+print("\nTrain size:", len(X_tr), " Test size:", len(X_te), " Features:", Xtr.shape[1]) 
+ 
+for name, clf in [("Naive Bayes", MultinomialNB()), 
+                  ("Logistic Regression", LogisticRegression(max_iter=1000))]: 
+    clf.fit(Xtr, y_tr) 
+    pred = clf.predict(Xte) 
+    print(f"\n===== {name} =====") 
+    print("Accuracy:", round(accuracy_score(y_te, pred), 3)) 
+    print("Confusion matrix:\n", confusion_matrix(y_te, pred)) 
+    print(classification_report(y_te, pred, target_names=["negative", "positive"])) 
+ 
+# Predict new sentences with the logistic regression model 
+new = ["the movie was wonderful and the acting was brilliant", 
+       "the plot was boring and the ending was terrible", 
+       "the screenplay was predictable and the cast was weak"] 
+for s, p in zip(new, clf.predict(vec.transform(new))): 
+    print(f"'{s}' -> {'positive' if p else 'negative'}") 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Aayush Kumar  60715003124 
+
+
+
+19 
+ 
+
+OUTPUT: 
+Sample positive: the story was wonderful and the music was excellent this time 
+Sample negative: honestly the story was messy and the cast was brilliant and i would say so again 
+ 
+Train size: 225  Test size: 75  Features: 202 
+ 
+===== Naive Bayes ===== 
+Accuracy: 0.96 
+Confusion matrix: 
+ [[36  2] 
+ [ 1 36]] 
+              precision    recall  f1-score   support 
+ 
+    negative       0.97      0.95      0.96        38 
+    positive       0.95      0.97      0.96        37 
+ 
+    accuracy                           0.96        75 
+   macro avg       0.96      0.96      0.96        75 
+weighted avg       0.96      0.96      0.96        75 
+ 
+ 
+===== Logistic Regression ===== 
+Accuracy: 0.96 
+Confusion matrix: 
+ [[36  2] 
+ [ 1 36]] 
+              precision    recall  f1-score   support 
+ 
+    negative       0.97      0.95      0.96        38 
+    positive       0.95      0.97      0.96        37 
+ 
+    accuracy                           0.96        75 
+   macro avg       0.96      0.96      0.96        75 
+weighted avg       0.96      0.96      0.96        75 
+ 
+'the movie was wonderful and the acting was brilliant' -> positive 
+'the plot was boring and the ending was terrible' -> negative 
+'the screenplay was predictable and the cast was weak' -> negative 
+
+ 
+
+RESULT: 
+
+Both classifiers reached a test accuracy of 96% on the 75 test reviews and correctly classified 
+the new sample sentences. 
+
+ 
+
+Aayush Kumar  60715003124 
+
+
+
+20 
+ 
+
+EXPERIMENT – 7 
+
+AIM: 
+
+To protect private information in web content by masking personal data, pseudonymising 
+identifiers and applying k-anonymity. 
+
+THEORY: 
+
+• Web content often contains personally identifiable information (PII) such as names, e-
+mail addresses, phone numbers, Aadhaar and card numbers and IP addresses. Before 
+the content is published or mined it must be privatised. PII is detected with regular 
+expressions and replaced by a placeholder (masking). 
+
+• Pseudonymisation replaces an identifier with a salted one-way hash so that records can 
+still be linked  without  revealing  the  original  value.  k-anonymity  protects  released  
+tables:  every combination of quasi-identifiers (such as age and pincode) must be shared 
+by at least k records, which is achieved by generalising the values, for example age to 
+a 10-year range and pincode to its first five digits. 
+
+PROCEDURE: 
+
+1.  Take a sample page text containing e-mails, phone numbers, an Aadhaar number, a 
+card number and an IP address. 
+
+2.  Detect each PII type with a regular expression and replace it by a placeholder tag. 
+
+3.  Pseudonymise e-mail addresses with a salted SHA-256 hash. 
+
+4.  Create a small table of age, pincode and disease and compute its k-anonymity. 
+
+5.  Generalise age and pincode and compute k again. 
+
+CODE: 
+# exp7.py - Privatization (privacy preservation) of web content 
+import re 
+import hashlib 
+import pandas as pd 
+ 
+page_text = """Contact Rahul Sharma at rahul.sharma@gmail.com or call +91-9876543210. 
+Aadhaar: 1234 5678 9012. Card number 4111 1111 1111 1111 was used from IP 192.168.1.45. 
+Secondary mail: priya_k@college.edu.in, phone 98111 22334.""" 
+ 
+patterns = {   # order matters: longer numeric patterns are masked first 
+    "EMAIL":   r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", 
+    "CARD":    r"\b(?:\d{4}\s){3}\d{4}\b", 
+    "AADHAAR": r"\b\d{4}\s\d{4}\s\d{4}\b", 
+    "PHONE":   r"(?:\+91[- ]?)?\b\d{5}[ -]?\d{5}\b", 
+    "IP":      r"\b(?:\d{1,3}\.){3}\d{1,3}\b", 
+} 
+ 
+print("ORIGINAL TEXT:\n" + page_text) 
+ 
+# Part A: detection and masking of personally identifiable information 
+masked, counts = page_text, {} 
+for label, pat in patterns.items(): 
+    found = re.findall(pat, masked) 
+    counts[label] = len(found) 
+    masked = re.sub(pat, f"[{label}]", masked) 
+masked = masked.replace("Rahul Sharma", "[NAME]") 
+print("\nMASKED TEXT:\n" + masked) 
+
+Aayush Kumar  60715003124 
+
+
+
+21 
+ 
+
+print("\nPII items found:", counts) 
+ 
+# Part B: pseudonymisation of identifiers using salted SHA-256 
+def pseudo(value, salt="webmining"): 
+    return hashlib.sha256((salt + value).encode()).hexdigest()[:10] 
+print("\nPseudonyms:") 
+for e in ["rahul.sharma@gmail.com", "priya_k@college.edu.in"]: 
+print(f"  {e:<26} -> {pseudo(e)}") 
+ 
+# Part C: k-anonymity through generalisation 
+df = pd.DataFrame({ 
+    "age":     [23, 27, 25, 34, 38, 36, 29, 31, 24, 39], 
+    "pincode": ["110058", "110059", "110058", "110045", "110046", 
+                "110045", "110059", "110046", "110058", "110045"], 
+    "disease": ["Flu", "Cold", "Flu", "Asthma", "Flu", "Cold", "Asthma", "Flu", "Cold", 
+"Asthma"]}) 
+ 
+def k_anonymity(frame): 
+    return frame.groupby(["age_group", "zip"]).size().min() 
+ 
+df["age_group"] = df["age"].apply(lambda a: f"{a//10*10}-{a//10*10+9}") 
+df["zip"] = df["pincode"] 
+print("\nBefore generalisation: k =", df.groupby(["age", "pincode"]).size().min()) 
+df["zip"] = df["pincode"].str[:5] + "*" 
+print("After generalisation  : k =", k_anonymity(df)) 
+print(df[["age_group", "zip", "disease"]].sort_values(["age_group", 
+"zip"]).to_string(index=False)) 
+
+OUTPUT: 
+ORIGINAL TEXT: 
+Contact Rahul Sharma at rahul.sharma@gmail.com or call +91-9876543210. 
+Aadhaar: 1234 5678 9012. Card number 4111 1111 1111 1111 was used from IP 192.168.1.45. 
+Secondary mail: priya_k@college.edu.in, phone 98111 22334. 
+ 
+MASKED TEXT: 
+Contact [NAME] at [EMAIL] or call [PHONE]. 
+Aadhaar: [AADHAAR]. Card number [CARD] was used from IP [IP]. 
+Secondary mail: [EMAIL], phone [PHONE]. 
+ 
+PII items found: {'EMAIL': 2, 'CARD': 1, 'AADHAAR': 1, 'PHONE': 2, 'IP': 1} 
+ 
+Pseudonyms: 
+  rahul.sharma@gmail.com     -> cef7c8c80a 
+  priya_k@college.edu.in     -> e5dd57d4e8 
+ 
+Before generalisation: k = 1 
+After generalisation  : k = 5 
+age_group    zip disease 
+    20-29 11005*     Flu 
+    20-29 11005*    Cold 
+    20-29 11005*     Flu 
+    20-29 11005*  Asthma 
+    20-29 11005*    Cold 
+    30-39 11004*  Asthma 
+    30-39 11004*     Flu 
+    30-39 11004*    Cold 
+    30-39 11004*     Flu 
+    30-39 11004*  Asthma 
+
+RESULT: 
+
+Seven PII items (2 e-mails, 2 phone numbers, 1 card number, 1 Aadhaar number and 1 IP 
+address) were detected and masked, e-mail addresses were pseudonymised, and 
+generalisation raised the k-anonymity of the table from 1 to 5. 
+
+ 
+
+Aayush Kumar  60715003124 
+
+
+
+22 
+ 
+
+EXPERIMENT – 8 
+
+AIM: 
+
+To perform web usage mining on a server access log: data cleaning, sessionisation, usage 
+statistics and navigation pattern discovery. 
+
+THEORY: 
+
+• Web usage mining discovers how visitors use a web site from the access logs of the 
+web server. Every request is recorded in Common Log Format with the client IP 
+address, time, requested page, status code and bytes sent. The process has three phases: 
+pre-processing, pattern discovery and pattern analysis. 
+
+• Pre-processing  parses  the  log  lines  and  removes  failed  requests,  and  then  identifies  
+user sessions: requests from the same visitor are placed in one session unless there is 
+an inactivity gap of more than 30 minutes. Pattern discovery then finds popular pages, 
+frequent navigation paths (page to next page), frequent page sets with a minimum 
+support and the conversion rate. 
+
+PROCEDURE: 
+
+1.  Generate a sample access log in Common Log Format and parse it with a regular 
+expression into a DataFrame. 
+
+2.  Remove requests with error status codes. 
+
+3.  Sort by visitor and time and split into sessions using a 30-minute timeout. 
+
+4.  Find the most visited pages and the most frequent page-to-next-page paths. 
+
+5.  Find the page pairs with a support of at least 30% and compute the conversion rate. 
+
+CODE: 
+# exp8.py - Web usage mining on a server access log 
+import re 
+import random 
+from collections import Counter 
+from datetime import datetime, timedelta 
+import pandas as pd 
+ 
+# ---- build a small sample access log (Common Log Format) ---- 
+random.seed(7) 
+pages = ["/home", "/products", "/product/1", "/product/2", "/cart", "/checkout", "/blog", 
+"/contact"] 
+flows = [["/home", "/products", "/product/1", "/cart", "/checkout"], 
+         ["/home", "/blog", "/contact"], 
+         ["/home", "/products", "/product/2", "/product/1"], 
+         ["/products", "/product/2", "/cart"], 
+         ["/home", "/products"]] 
+lines, t0 = [], datetime(2026, 11, 10, 9, 0, 0) 
+for u in range(1, 13): 
+    ip = f"10.0.0.{u}" 
+    t = t0 + timedelta(minutes=random.randint(0, 600)) 
+    for visit in range(random.randint(1, 2)): 
+        for p in random.choice(flows): 
+            t += timedelta(seconds=random.randint(10, 240)) 
+            status = 404 if random.random() < 0.05 else 200 
+            lines.append(f'{ip} - - [{t:%d/%b/%Y:%H:%M:%S} +0530] "GET {p} HTTP/1.1" 
+{status} 
+{random.randint(500, 5000)}') 
+
+Aayush Kumar  60715003124 
+
+
+
+23 
+ 
+
+        t += timedelta(minutes=random.randint(45, 90))   # gap between two visits 
+lines.sort(key=lambda l: datetime.strptime(re.search(r"\[(.*?) ", l).group(1), 
+"%d/%b/%Y:%H:%M:%S")) 
+print("Sample log lines:") 
+print("\n".join(lines[:3])) 
+ 
+# ---- 1. data cleaning / parsing ---- 
+rx = re.compile(r'(\S+) - - \[(.*?) \+0530\] "GET (\S+) HTTP/1.1" (\d+) (\d+)') 
+rows = [rx.match(l).groups() for l in lines] 
+df = pd.DataFrame(rows, columns=["ip", "time", "page", "status", "bytes"]) 
+df["time"] = pd.to_datetime(df["time"], format="%d/%b/%Y:%H:%M:%S") 
+df["status"] = df["status"].astype(int) 
+print("\nTotal requests:", len(df), "| Unique visitors:", df["ip"].nunique()) 
+df = df[df["status"] == 200] 
+print("Requests after removing errors:", len(df)) 
+ 
+# ---- 2. sessionisation (30 minute inactivity timeout) ---- 
+df = df.sort_values(["ip", "time"]) 
+gap = df.groupby("ip")["time"].diff() > pd.Timedelta(minutes=30) 
+df["session"] = gap.groupby(df["ip"]).cumsum() 
+df["sid"] = df["ip"] + "-" + df["session"].astype(int).astype(str) 
+sessions = df.groupby("sid")["page"].apply(list) 
+print("Sessions identified:", len(sessions), "| Average length:", 
+round(sessions.apply(len).mean(), 
+2), "pages") 
+ 
+# ---- 3. usage statistics ---- 
+print("\nMost visited pages:") 
+print(df["page"].value_counts().head(5).to_string()) 
+ 
+# ---- 4. navigation patterns ---- 
+pairs = Counter((a, b) for s in sessions for a, b in zip(s, s[1:])) 
+print("\nFrequent navigation paths (page -> next page):") 
+for (a, b), c in pairs.most_common(5): 
+    print(f"  {a:<12}-> {b:<12} {c} times") 
+ 
+# ---- 5. frequent page sets (support >= 30%) ---- 
+min_sup = 0.30 * len(sessions) 
+sets = Counter(frozenset(c) for s in sessions for c in 
+               [(a, b) for i, a in enumerate(sorted(set(s))) for b in sorted(set(s))[i + 
+1:]]) 
+print("\nFrequent page pairs (support >= 30%):") 
+for st, c in sets.most_common(): 
+    if c >= min_sup: 
+        print(f"  {sorted(st)}  support = {c / len(sessions):.2f}") 
+ 
+conv = sum(1 for s in sessions if "/checkout" in s) 
+print(f"\nConversion rate (sessions reaching /checkout): {conv}/{len(sessions)} = 
+{conv/len(sessions):.1%}") 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Aayush Kumar  60715003124 
+
+
+
+24 
+ 
+
+OUTPUT: 
+Sample log lines: 
+10.0.0.9 - - [10/Nov/2026:09:28:47 +0530] "GET /home HTTP/1.1" 200 2566 
+10.0.0.9 - - [10/Nov/2026:09:30:25 +0530] "GET /blog HTTP/1.1" 200 4384 
+10.0.0.9 - - [10/Nov/2026:09:31:06 +0530] "GET /contact HTTP/1.1" 200 4498 
+ 
+Total requests: 68 | Unique visitors: 12 
+Requests after removing errors: 64 
+Sessions identified: 19 | Average length: 3.37 pages 
+ 
+Most visited pages: 
+page 
+/home         17 
+/products     12 
+/product/1     8 
+/cart          6 
+/blog          6 
+ 
+Frequent navigation paths (page -> next page): 
+  /home       -> /products    11 times 
+  /products   -> /product/1   6 times 
+  /home       -> /blog        6 times 
+  /blog       -> /contact     6 times 
+  /product/1  -> /cart        5 times 
+ 
+Frequent page pairs (support >= 30%): 
+  ['/home', '/products']  support = 0.58 
+  ['/product/1', '/products']  support = 0.42 
+  ['/home', '/product/1']  support = 0.37 
+  ['/blog', '/contact']  support = 0.32 
+  ['/blog', '/home']  support = 0.32 
+  ['/contact', '/home']  support = 0.32 
+ 
+Conversion rate (sessions reaching /checkout): 5/19 = 26.3% 
+
+RESULT: 
+
+68 log records from 12 visitors were cleaned to 64 successful requests and grouped into 19 
+sessions. /home to /products was the most frequent path (11 times), the pair /home and 
+/products had a support of 0.58 and 26.3% of the sessions reached /checkout. 
+
+ 
+
+Aayush Kumar  60715003124 
+
+
+
+25 
+ 
+
+EXPERIMENT – 9 
+
+AIM: 
+
+To build a recommender system using user-based and item-based collaborative filtering and 
+evaluate it with RMSE. 
+
+THEORY: 
+
+• A recommender system predicts the rating a user would give to an item the user has not 
+seen. Collaborative filtering uses only the rating matrix. In user-based filtering the 
+rating is predicted from the ratings of similar users: r(u, i) = mean(u) + sum( sim(u, v) 
+* (r(v, i) - mean(v)) ) / sum( |sim(u, v)| ). In item-based filtering the prediction uses the 
+ratings of the same user on similar items. 
+
+• Similarity is computed as the cosine of the mean-centred ratings over the co-rated 
+entries, which removes the effect of users who rate generously or harshly. Prediction 
+quality is measured by the Root Mean Squared Error (RMSE) on ratings that were 
+hidden from the model and compared with a baseline that always predicts the global 
+average rating. 
+
+PROCEDURE: 
+
+1.  Create a 30 x 10 user-movie rating matrix with about 15% missing values. 
+
+2.  Hide 25 known ratings to form the test set. 
+
+3.  Implement mean-centred cosine similarity, user-based prediction and item-based 
+prediction. 
+
+4.  Predict the hidden ratings and compute the RMSE of both methods and of the baseline. 
+
+5.  Produce the top recommendations for the user with the most unseen movies. 
+
+CODE: 
+# exp9.py - Recommender system using user-based and item-based collaborative filtering 
+import numpy as np 
+import pandas as pd 
+ 
+# ---- build a user x movie rating matrix (30 users, 10 movies, ~15% missing) ---- 
+rng = np.random.default_rng(1) 
+items = ["Matrix", "Inception", "Avengers", "Gladiator", "Dune",          # action 
+         "Titanic", "Notebook", "Frozen", "Casablanca", "Coco"]           # romance / 
+family 
+n_users, n_items = 30, len(items) 
+users = [f"U{i}" for i in range(1, n_users + 1)] 
+taste = np.array([0] * 15 + [1] * 15)                      # 0 = action fans, 1 = romance 
+fans 
+likes = (taste[:, None] == 0) == (np.arange(n_items)[None, :] < 5) 
+base = np.where(likes, 4.5, 1.8) 
+vals = np.clip(np.round(base + rng.normal(0, 0.7, base.shape)), 1, 5) 
+vals[rng.random(vals.shape) < 0.15] = np.nan 
+R = pd.DataFrame(vals, index=users, columns=items) 
+print("Rating matrix (first 5 users, - = not rated):") 
+print(R.head(5).rename(columns=lambda c: c[:6]).to_string(na_rep="-")) 
+print("\nUsers:", n_users, " Items:", n_items, " Ratings available:", 
+int(R.notna().sum().sum())) 
+ 
+# ---- hide 25 known ratings to measure prediction quality ---- 
+known = [(u, i) for u in R.index for i in R.columns if not np.isnan(R.loc[u, i])] 
+
+Aayush Kumar  60715003124 
+
+
+
+26 
+ 
+
+test = [known[k] for k in rng.choice(len(known), 25, replace=False)] 
+R_train = R.copy() 
+for u, i in test: 
+    R_train.loc[u, i] = np.nan 
+ 
+def centered(data): 
+    return data.sub(data.mean(axis=1), axis=0)            # subtract each user's mean 
+rating 
+ 
+def similarity(a, b): 
+    """Cosine similarity of mean-centred ratings over co-rated entries.""" 
+    m = a.notna() & b.notna() 
+    if m.sum() < 3: 
+        return 0.0 
+    x, y = a[m].values, b[m].values 
+den = np.linalg.norm(x) * np.linalg.norm(y) 
+    return float(x @ y / den) if den else 0.0 
+ 
+def predict_user(u, i, data): 
+    C, mu = centered(data), data.mean(axis=1) 
+    num = den = 0.0 
+    for v in data.index: 
+        if v != u and not np.isnan(data.loc[v, i]): 
+            s = similarity(C.loc[u], C.loc[v]) 
+            num += s * C.loc[v, i] 
+            den += abs(s) 
+    return mu[u] + (num / den if den else 0.0) 
+ 
+def predict_item(u, i, data): 
+    C, mu = centered(data), data.mean(axis=1) 
+    num = den = 0.0 
+    for j in data.columns: 
+        if j != i and not np.isnan(data.loc[u, j]): 
+            s = similarity(C[i], C[j])                        # adjusted cosine between 
+items 
+            num += s * C.loc[u, j] 
+            den += abs(s) 
+    return mu[u] + (num / den if den else 0.0) 
+ 
+clip = lambda x: min(5.0, max(1.0, x)) 
+print("\nUser  Item        Actual  User-CF  Item-CF") 
+eu, ei, eb = [], [], [] 
+g_mean = np.nanmean(R_train.values) 
+for n, (u, i) in enumerate(test): 
+    actual = R.loc[u, i] 
+    pu, pi = clip(predict_user(u, i, R_train)), clip(predict_item(u, i, R_train)) 
+    eu.append((actual - pu) ** 2); ei.append((actual - pi) ** 2); eb.append((actual - 
+g_mean) ** 2) 
+    if n < 6: 
+        print(f"{u:<5} {i:<11} {actual:>5.0f} {pu:>8.2f} {pi:>8.2f}") 
+print(f"   ... ({len(test)} test ratings in total)") 
+print("\nRMSE user-based CF            :", round(float(np.sqrt(np.mean(eu))), 3)) 
+print("RMSE item-based CF            :", round(float(np.sqrt(np.mean(ei))), 3)) 
+print("RMSE baseline (global average):", round(float(np.sqrt(np.mean(eb))), 3)) 
+ 
+# ---- Top-N recommendation using the full matrix ---- 
+user = R.isna().sum(axis=1).idxmax() 
+unseen = R.columns[R.loc[user].isna()] 
+recs = sorted(((i, clip(predict_user(user, i, R))) for i in unseen), key=lambda x: -x[1]) 
+print(f"\n{user} has rated:", {i: int(r) for i, r in R.loc[user].dropna().items()}) 
+print(f"Top recommendations for {user}:") 
+for i, s in recs: 
+    print(f"  {i:<11} predicted rating {s:.2f}") 
+
+ 
+
+Aayush Kumar  60715003124 
+
+
+
+27 
+ 
+
+OUTPUT: 
+Rating matrix (first 5 users, - = not rated): 
+    Matrix  Incept  Avenge  Gladia  Dune  Titani  Notebo  Frozen  Casabl  Coco 
+U1     5.0     5.0     5.0     4.0     -     2.0     1.0     2.0     2.0   2.0 
+U2     5.0     5.0     4.0       -     -     2.0       -     2.0       -   2.0 
+U3       -     4.0       -       -     -     1.0     2.0     2.0     2.0   2.0 
+U4     5.0     4.0       -     5.0   5.0     2.0     1.0     1.0     2.0   2.0 
+U5     4.0     4.0     4.0     4.0   4.0     2.0     2.0     1.0     2.0   2.0 
+ 
+Users: 30  Items: 10  Ratings available: 262 
+ 
+User  Item        Actual  User-CF  Item-CF 
+U15   Casablanca      2     2.37     2.37 
+U5    Matrix          4     4.23     4.00 
+U3    Coco            2     1.00     1.46 
+U13   Matrix          5     3.81     3.84 
+U28   Avengers        1     1.93     1.98 
+U30   Casablanca      5     4.14     4.25 
+   ... (25 test ratings in total) 
+ 
+RMSE user-based CF            : 0.813 
+RMSE item-based CF            : 0.832 
+RMSE baseline (global average): 1.509 
+ 
+U2 has rated: {'Matrix': 5, 'Inception': 5, 'Avengers': 4, 'Titanic': 2, 'Frozen': 2, 'Coco': 2} 
+Top recommendations for U2: 
+  Dune        predicted rating 4.90 
+  Gladiator   predicted rating 4.59 
+  Casablanca  predicted rating 2.17 
+  Notebook    predicted rating 2.04 
+
+RESULT: 
+
+User-based and item-based collaborative filtering obtained RMSE values of 0.813 and 0.832, 
+much  better  than  the  1.509  of  the  global-average  baseline,  and  sensible  movies  were 
+recommended to the selected user. 
+
+ 
+
+Aayush Kumar  60715003124 
+
+
+
+28 
+ 
+
+EXPERIMENT – 10 
+
+AIM: 
+
+To mine the structure of a web site: extract its hyperlink graph, find broken and unreachable 
+pages and analyse the DOM structure of its pages. 
+
+THEORY: 
+
+• Web structure mining studies the structure of the web at two levels. Between pages, the 
+hyperlinks form a directed graph from which crawl depth (the number of clicks from 
+the home page, found by breadth-first search), strongly connected components, dead 
+ends, orphan pages and broken links can be found. 
+
+• Inside a page, the HTML forms a tree, the Document Object Model (DOM). Its tag 
+frequencies and nesting depth describe the layout and complexity of the page. 
+
+PROCEDURE: 
+
+1.  Take the HTML of an eight-page web site and extract every anchor tag with 
+BeautifulSoup. 
+
+2.  Build the directed link graph and record links that point to non-existent pages as 
+broken links. 
+
+3.  Run a breadth-first search from index.html to find the click depth of every page and the 
+unreachable pages. 
+
+4.  Find the strongly connected components, dead-end and orphan pages, the hub page and 
+the most linked-to page. 
+
+5.  Count the HTML tags of all pages and find the maximum DOM nesting depth. 
+
+CODE: 
+# exp10.py - Web structure mining: link graph and DOM tree structure 
+from collections import Counter, deque 
+import networkx as nx 
+from bs4 import BeautifulSoup 
+ 
+site = { 
+    "index.html":    '<html><body><nav><a href="about.html">About</a><a 
+href="products.html">Products</a><a 
+href="blog.html">Blog</a></nav><h1>Home</h1></body></html>', 
+    "about.html":    '<html><body><h1>About</h1><p>Team</p><a 
+href="index.html">Home</a><a 
+href="contact.html">Contact</a></body></html>', 
+    "products.html": '<html><body><ul><li><a href="item1.html">Item 1</a></li><li><a 
+href="item2.html">Item 2</a></li></ul><a href="index.html">Home</a></body></html>', 
+    "item1.html":    '<html><body><div><p>Item 1</p><a href="products.html">Back</a><a 
+href="missing.html">Offer</a></div></body></html>', 
+    "item2.html":    '<html><body><div><p>Item 2</p><a 
+href="products.html">Back</a></div></body></html>', 
+    "blog.html":     '<html><body><article><h2>Post</h2><a 
+href="index.html">Home</a></article></body></html>', 
+    "contact.html":  '<html><body><form><input></form><a 
+href="index.html">Home</a></body></html>', 
+    "old.html":      '<html><body><p>Old page</p><a 
+href="index.html">Home</a></body></html>', 
+} 
+ 
+# 1. Extract hyperlinks and build the web graph 
+
+Aayush Kumar  60715003124 
+
+
+
+29 
+ 
+
+G = nx.DiGraph() 
+broken = [] 
+for page, html in site.items(): 
+    G.add_node(page) 
+    for a in BeautifulSoup(html, "html.parser").find_all("a", href=True): 
+        target = a["href"] 
+        if target in site: 
+            G.add_edge(page, target) 
+        else: 
+            broken.append((page, target)) 
+print("Pages:", G.number_of_nodes(), "| Hyperlinks:", G.number_of_edges()) 
+print("Broken links:", broken) 
+# 2. Crawl depth from the home page (BFS) 
+depth, q = {"index.html": 0}, deque(["index.html"]) 
+while q: 
+    cur = q.popleft() 
+    for nxt in G.successors(cur): 
+        if nxt not in depth: 
+            depth[nxt] = depth[cur] + 1 
+            q.append(nxt) 
+print("\nClick depth from index.html:") 
+for p, d in sorted(depth.items(), key=lambda x: x[1]): 
+    print(f"  depth {d}: {p}") 
+print("Unreachable pages:", [p for p in site if p not in depth]) 
+ 
+# 3. Connectivity structure 
+sccs = sorted(nx.strongly_connected_components(G), key=len, reverse=True) 
+print("\nStrongly connected components:", [sorted(c) for c in sccs]) 
+print("Dead-end pages (no out-links):", [p for p in G if G.out_degree(p) == 0]) 
+print("Orphan pages (no in-links)    :", [p for p in G if G.in_degree(p) == 0]) 
+print("Hub page (max out-links):", max(G.nodes, key=G.out_degree)) 
+print("Most linked-to page   :", max(G.nodes, key=G.in_degree)) 
+ 
+# 4. DOM tree structure mining 
+tags = Counter() 
+max_depth = 0 
+for html in site.values(): 
+    for el in BeautifulSoup(html, "html.parser").find_all(True): 
+        tags[el.name] += 1 
+        max_depth = max(max_depth, len(list(el.parents)) - 1) 
+print("\nDOM tag frequency:", dict(tags.most_common(6))) 
+print("Maximum DOM nesting depth:", max_depth) 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Aayush Kumar  60715003124 
+
+
+
+30 
+ 
+
+OUTPUT: 
+Pages: 8 | Hyperlinks: 13 
+Broken links: [('item1.html', 'missing.html')] 
+ 
+Click depth from index.html: 
+  depth 0: index.html 
+  depth 1: about.html 
+  depth 1: products.html 
+  depth 1: blog.html 
+  depth 2: contact.html 
+  depth 2: item1.html 
+  depth 2: item2.html 
+Unreachable pages: ['old.html'] 
+ 
+Strongly connected components: [['about.html', 'blog.html', 'contact.html', 'index.html', 
+'item1.html', 'item2.html', 'products.html'], ['old.html']] 
+Dead-end pages (no out-links): [] 
+Orphan pages (no in-links)    : ['old.html'] 
+Hub page (max out-links): index.html 
+Most linked-to page   : index.html 
+ 
+DOM tag frequency: {'a': 14, 'html': 8, 'body': 8, 'p': 4, 'h1': 2, 'li': 2} 
+Maximum DOM nesting depth: 4 
+
+RESULT: 
+
+The site has 8 pages and 13 hyperlinks with one broken link (missing.html). All reachable 
+pages are within two clicks of the home page, old.html is an orphan that cannot be reached, 
+and the maximum DOM nesting depth is 4. 
+
+Aayush Kumar  60715003124
